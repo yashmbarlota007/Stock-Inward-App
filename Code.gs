@@ -261,3 +261,30 @@ function processFormFast(payloadStr) {
     throw new Error(error.toString());
   }
 }
+
+// ⚡ UNIVERSAL POST DISPATCHER FOR VERCEL & EXTERNAL WEB CLIENTS ⚡
+function doPost(e) {
+  try {
+    var raw = e && e.postData && e.postData.contents ? e.postData.contents : "{}";
+    var body = JSON.parse(raw);
+    var action = body.action;
+    var args = body.args || [];
+    var result;
+
+    if (action === "getDropdownData") {
+      result = getDropdownData();
+    } else if (action === "getInwardHistory") {
+      result = getInwardHistory();
+    } else if (action === "processFormFast") {
+      result = processFormFast(args[0]);
+    } else {
+      result = { error: "Unknown action: " + action };
+    }
+
+    return ContentService.createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ error: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}

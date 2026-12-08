@@ -307,12 +307,14 @@
         if (statusContainer) {
           statusContainer.className = 'item-photo-container photo-box-done';
         }
-        if (badge) {
+        if (badge && !input._cachedB64 && !input._cachingPromise) {
           badge.className = 'photo-status-badge photo-badge-done';
           badge.innerText = `✅ Photo Attached (${input.files[0].name})`;
         }
+        cacheInputPhotos(input, `Item ${itemNum} Photo`, badge);
         box.classList.remove('item-missing-highlight');
       } else {
+        resetPhotoInputCache(input);
         missingItemNumbers.push(itemText);
         if (statusContainer) {
           statusContainer.className = 'item-photo-container photo-box-pending';
@@ -326,6 +328,10 @@
 
     let btn = document.getElementById("submitBtn");
     let warning = document.getElementById("photoWarning");
+
+    if (invLen > 0) cacheInputPhotos(invInput, "Invoice", null); else resetPhotoInputCache(invInput);
+    if (boxLen > 0) cacheInputPhotos(boxInput, "Box", null); else resetPhotoInputCache(boxInput);
+    if (pavtiLen > 0) cacheInputPhotos(pavtiInput, "Pavti", null); else resetPhotoInputCache(pavtiInput);
 
     let commonPhotosOk = (invLen > 0 && boxLen > 0 && pavtiLen > 0);
     let allProductPhotosOk = (totalItems > 0 && itemsWithPhoto === totalItems);
@@ -685,8 +691,93 @@
     });
   }
 
+
+  function arrayBufferToB64Obj(buffer, file) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const len = bytes.byteLength;
+    const chunkSize = 8192;
+    for (let i = 0; i < len; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunkSize, len)));
+    }
+    return { name: file.name, mimeType: file.type || "image/jpeg", data: btoa(binary) };
+  }
+
+  function getFilesSignature(files) {
+    if (!files || files.length === 0) return "";
+    return Array.from(files).map(f => f.name + ":" + f.size + ":" + f.lastModified).join("|");
+  }
+
+  function resetPhotoInputCache(input) {
+    if (!input) return;
+    input._cachedSig = "";
+    input._cachedB64 = null;
+    input._cachingPromise = null;
+    input._cacheError = false;
+  }
+
+  function cacheInputPhotos(input, label, badgeEl) {
+    if (!input || !input.files || input.files.length === 0) {
+      resetPhotoInputCache(input);
+      return null;
+    }
+    const sig = getFilesSignature(input.files);
+    if (input._cachedSig === sig && (input._cachedB64 || input._cachingPromise)) {
+      return input._cachingPromise;
+    }
+    input._cachedSig = sig;
+    input._cachedB64 = null;
+    input._cacheError = false;
+
+    const filesSnapshot = Array.from(input.files);
+    if (badgeEl) {
+      badgeEl.className = 'photo-status-badge photo-badge-done';
+      badgeEl.innerText = '⏳ Optimizing photo...';
+    }
+
+    input._cachingPromise = (async () => {
+      const results = [];
+      for (let i = 0; i < filesSnapshot.length; i++) {
+        let res = await compressImage(filesSnapshot[i], label + (filesSnapshot.length > 1 ? " " + (i + 1) : ""));
+        if ((!res || !res.data || res.data.length < 50) && filesSnapshot[i]) {
+          res = await directReadBase64(filesSnapshot[i]);
+        }
+        if (!res || !res.data || res.data.length < 50) {
+          input._cacheError = true;
+          input._cachedB64 = null;
+          if (badgeEl) {
+            badgeEl.className = 'photo-status-badge photo-badge-missing';
+            badgeEl.innerText = '❌ Photo read failed - dobara choose karein';
+          }
+          return null;
+        }
+        results.push(res);
+        await delay(30);
+      }
+      if (input._cachedSig === sig) {
+        input._cachedB64 = results;
+        if (badgeEl) {
+          const kb = Math.round((results[0].data.length * 0.75) / 1024);
+          badgeEl.className = 'photo-status-badge photo-badge-done';
+          badgeEl.innerText = '✅ Photo Ready (' + kb + ' KB)';
+        }
+      }
+      return results;
+    })();
+
+    return input._cachingPromise;
+  }
+
   function readViaArrayBuffer(file) {
-    return new Promise((resolve) => {
+    return new Promise(async (resolve) => {
+      try {
+        if (file && typeof file.arrayBuffer === "function") {
+          const buffer = await file.arrayBuffer();
+          if (buffer && buffer.byteLength > 0) {
+            return resolve(arrayBufferToB64Obj(buffer, file));
+          }
+        }
+      } catch (abErr) {}
       try {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -793,8 +884,16 @@
 
     try {
       const getB64Array = async (inputId, label) => {
-        let arr = [];
         let inputElem = document.getElementById(inputId);
+        if (inputElem && inputElem._cachingPromise) {
+          btn.innerText = `Finishing ${label} Photo ⏳`;
+          await inputElem._cachingPromise;
+        }
+        const sig = getFilesSignature(inputElem ? inputElem.files : null);
+        if (inputElem && inputElem._cachedSig === sig && Array.isArray(inputElem._cachedB64) && inputElem._cachedB64.length > 0 && inputElem._cachedB64.every(x => x && x.data && x.data.length >= 50)) {
+          return inputElem._cachedB64;
+        }
+        let arr = [];
         let files = inputElem && inputElem.files ? inputElem.files : [];
         for (let i = 0; i < files.length; i++) {
            btn.innerText = `Compressing ${label} (${i + 1}/${files.length}) ⏳`;
@@ -819,12 +918,19 @@
            throw new Error(`Item ${i + 1} ki photo missing hai! Sabhi photos compulsory hain.`);
          }
 
-         btn.innerText = `Compressing Item ${i + 1} Photo ⏳`;
+         btn.innerText = `Preparing Item ${i + 1} Photo ⏳`;
          msg.innerText = `Processing Product Photo for Item ${i + 1}...`;
-         await delay(60);
-         let pPhotoB64 = await compressImage(pPhotoFile, `Item ${i + 1} Photo`);
-         await delay(60);
-         if ((!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) && pPhotoFile) { pPhotoB64 = await directReadBase64(pPhotoFile); }
+         if (pPhotoInput._cachingPromise) {
+           await pPhotoInput._cachingPromise;
+         }
+         const itemSig = getFilesSignature(pPhotoInput.files);
+         let pPhotoB64 = (pPhotoInput._cachedSig === itemSig && Array.isArray(pPhotoInput._cachedB64) && pPhotoInput._cachedB64[0]) ? pPhotoInput._cachedB64[0] : null;
+         if (!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) {
+           await delay(60);
+           pPhotoB64 = await compressImage(pPhotoFile, `Item ${i + 1} Photo`);
+           await delay(60);
+           if ((!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) && pPhotoFile) { pPhotoB64 = await directReadBase64(pPhotoFile); }
+         }
 
          if (!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) {
            throw new Error(`Item ${i + 1} photo encode nahi ho payi. Kripya photo dobara choose karein.`);
@@ -868,7 +974,11 @@
           msg.innerText = response;
           if (response && response.includes("✅")) {
             msg.style.color = "green";
-            form.reset(); 
+            form.reset();
+            resetPhotoInputCache(document.getElementById('invoicePhotos'));
+            resetPhotoInputCache(document.getElementById('boxPhotos'));
+            resetPhotoInputCache(document.getElementById('pavtiPhotos'));
+            document.querySelectorAll('[name="productPhoto"]').forEach(resetPhotoInputCache); 
             document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());
             document.querySelectorAll('.qty-short, .qty-extra').forEach(el => {
                 el.className = 'qty-ok';

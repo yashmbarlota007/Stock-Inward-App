@@ -256,6 +256,7 @@ function processFormFast(payloadStr) {
       }
     }
     
+    createAccountantPurchaseTask_(data, finalInvoiceUrl);
     return "✅ " + count + " Items Saved Super Fast & Successfully!";
   } catch (error) {
     throw new Error(error.toString());
@@ -286,5 +287,110 @@ function doPost(e) {
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ error: err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+
+/**
+ * Automatically creates a One-Time (Adhoc) task in Task App for the Accountant
+ * whenever a new Stock / Box Inward entry is submitted.
+ */
+function createAccountantPurchaseTask_(data, finalInvoiceUrl) {
+  try {
+    var TASK_APP_SS_ID = "1HlacNP8gLkcGV4J1uRQT8bWN0V2FFgPnSs8NzbMj6CM";
+    var taskSs = SpreadsheetApp.openById(TASK_APP_SS_ID);
+
+    // 1. Dynamically find Accountant name(s) from "staff master" (fallback: "Komal Gurap")
+    var accountantNames = [];
+    var masterSheet = taskSs.getSheetByName("staff master") || taskSs.getSheetByName("Staff Master");
+    if (masterSheet && masterSheet.getLastRow() > 1) {
+      var mData = masterSheet.getDataRange().getValues();
+      for (var i = 1; i < mData.length; i++) {
+        var sName = mData[i][1] ? String(mData[i][1]).trim() : "";
+        var sRole = mData[i][5] ? String(mData[i][5]).trim() : (mData[i][4] ? String(mData[i][4]).trim() : "");
+        if (sName && sRole.toLowerCase() === "accountant") {
+          if (accountantNames.indexOf(sName) === -1) accountantNames.push(sName);
+        }
+      }
+    }
+    if (accountantNames.length === 0) {
+      accountantNames.push("Komal Gurap");
+    }
+
+    // 2. Ensure Adhoc_Tasks sheet exists
+    var adhocSheet = taskSs.getSheetByName("Adhoc_Tasks");
+    if (!adhocSheet) {
+      adhocSheet = taskSs.insertSheet("Adhoc_Tasks");
+      adhocSheet.appendRow(["Assign Date", "Staff Name", "Task Description", "Deadline", "Status", "Reference Photo", "Task Frequency", "Step-by-Step SOP", "Training Video URL", "Assigned By"]);
+    }
+
+    // 3. Format deadline (same day 07:00 PM if before 6 PM, else next day 02:00 PM)
+    var tz = Session.getScriptTimeZone() || "Asia/Kolkata";
+    var now = new Date();
+    var deadlineDate = new Date(now.getTime());
+    if (now.getHours() >= 18) {
+      deadlineDate.setDate(deadlineDate.getDate() + 1);
+      deadlineDate.setHours(14, 0, 0, 0);
+    } else {
+      deadlineDate.setHours(19, 0, 0, 0);
+    }
+    var deadlineStr = Utilities.formatDate(deadlineDate, tz, "dd MMM yyyy, hh:mm a");
+
+    // 4. Build clear Task Description & Step-by-Step SOP
+    var compName = (data.companyName && data.companyName !== "-") ? data.companyName : "Party";
+    var brandName = (data.commonBrand && data.commonBrand !== "-") ? data.commonBrand : "";
+    var invNo = (data.invoiceNo && data.invoiceNo !== "-") ? data.invoiceNo : "N/A";
+    var items = Array.isArray(data.items) ? data.items : [];
+
+    var taskTitle = "Purchase Bill Entry: " + compName + (brandName ? " (" + brandName + ")" : "");
+    var subDetail = "Inv: " + invNo + " | " + items.length + " Item(s)";
+    var taskDesc = taskTitle + " - " + subDetail;
+
+    var sopLines = [
+      "Naya stock inward hua hai — iska Purchase Bill system/Tally me enter karna hai:",
+      "Company / Party: " + compName + (brandName ? " | Brand: " + brandName : ""),
+      "Invoice No: " + invNo + (data.invoiceDate ? " (Date: " + data.invoiceDate + ")" : ""),
+      "Transporter: " + (data.transporter || "-") + " | LR: " + (data.lrNumber || "-") + " | Cartons: " + (data.masterCartons || "0"),
+      "Stock Checked By: " + (data.staffName || "-") + " (" + (data.inwardDate || "") + " " + (data.inwardTime || "") + ")"
+    ];
+
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j];
+      var line = "Item " + (j + 1) + ": " + (it.modelName || "-") +
+                 " | Inv Qty: " + (it.piecesPerCarton || "0") +
+                 " | Actual: " + (it.actualQty || "0");
+      if (Number(it.shortageQty) > 0) line += " | Short: " + it.shortageQty;
+      if (Number(it.doaQty) > 0) line += " | DOA: " + it.doaQty;
+      sopLines.push(line);
+    }
+    sopLines.push("Invoice Photo upar Reference Photo me attached hai. Purchase bill marne ke baad proof upload karke Done karein.");
+
+    var refPhotoStr = "No Photo";
+    if (finalInvoiceUrl && finalInvoiceUrl !== "-") {
+      refPhotoStr = String(finalInvoiceUrl)
+        .split(/\r?\n/)
+        .map(function(u) { return u.trim(); })
+        .filter(Boolean)
+        .join(" , ");
+      if (!refPhotoStr) refPhotoStr = "No Photo";
+    }
+
+    var finalSop = sopLines.join("\n");
+    for (var a = 0; a < accountantNames.length; a++) {
+      adhocSheet.appendRow([
+        now,
+        accountantNames[a],
+        taskDesc,
+        deadlineStr,
+        "Pending ⏳",
+        refPhotoStr,
+        "Extra (One Time)",
+        finalSop,
+        "",
+        "Box Inward Auto"
+      ]);
+    }
+  } catch (taskErr) {
+    Logger.log("Auto-create Accountant task error: " + taskErr.toString());
   }
 }

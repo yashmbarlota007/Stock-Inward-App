@@ -1050,7 +1050,7 @@
     localStorage.removeItem('yashStockDraft');
     await idbClearAllPhotos();
     window.commonPhotoStore = { invoicePhotos: [], boxPhotos: [], pavtiPhotos: [] };
-    document.getElementById('stockForm').reset();
+    const _staffVal = document.getElementById('mainStaffName').value; document.getElementById('stockForm').reset(); document.getElementById('mainStaffName').value = _staffVal;
     document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());
     const firstBox = document.querySelector('.product-box');
     if (firstBox) {
@@ -1167,7 +1167,7 @@
             idbClearAllPhotos();
             window.commonPhotoStore = { invoicePhotos: [], boxPhotos: [], pavtiPhotos: [] };
             ['invoicePhotos', 'boxPhotos', 'pavtiPhotos'].forEach(renderCommonPhotoGroup);
-            form.reset();
+            const _staffVal = document.getElementById('mainStaffName').value; form.reset(); document.getElementById('mainStaffName').value = _staffVal;
             const firstB = document.querySelector('.product-box');
             if (firstB) { firstB._photoObj = null; renderItemPhotoUI(firstB); } 
             document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());

@@ -92,6 +92,38 @@
     .photo-btn-inv { background: #e3f2fd; color: #1976d2; border-color: #bbdefb; }
     .photo-btn-box { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
     .photo-btn-pavti { background: #e8f5e9; color: #2e7d32; border-color: #c8e6c9; }
+
+    /* Dual Camera & Gallery Photo Controls + Thumbnails */
+    .photo-btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+    .btn-cam-live, .btn-gal-pick {
+      flex: 1; min-width: 120px; padding: 10px 12px; border-radius: 7px; border: none;
+      font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex;
+      align-items: center; justify-content: center; gap: 6px; transition: opacity 0.2s;
+    }
+    .btn-cam-live { background: #1565c0; color: #fff; }
+    .btn-gal-pick { background: #e3f2fd; color: #1565c0; border: 1.5px solid #90caf9; }
+    .btn-cam-live:active, .btn-gal-pick:active { opacity: 0.85; }
+    .photo-thumb-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .photo-thumb-wrap {
+      position: relative; width: 64px; height: 64px; border-radius: 6px;
+      overflow: hidden; border: 1.5px solid #90caf9; background: #fff;
+    }
+    .photo-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo-thumb-del {
+      position: absolute; top: 2px; right: 2px; background: rgba(211,47,47,0.92); color: #fff;
+      border: none; border-radius: 50%; width: 20px; height: 20px; font-size: 11px;
+      line-height: 20px; text-align: center; cursor: pointer; padding: 0; font-weight: bold;
+    }
+    .draft-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #e8f5e9; border: 1px solid #a5d6a7; color: #1b5e20;
+      padding: 7px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 12px; font-weight: 600;
+    }
+    .btn-clear-draft {
+      background: #fff; color: #c62828; border: 1px solid #ef9a9a;
+      padding: 4px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+
   </style>
 </head>
 <body>
@@ -129,6 +161,10 @@
     </div>
 
     <div id="entrySection">
+      <div id="draftAutoSaveBanner" class="draft-bar">
+        <span>💾 Auto-Save ON: Exit ya back karne par bhi data & photos safe rahenge</span>
+        <button type="button" class="btn-clear-draft" onclick="clearDraftManually()">🗑️ Clear Draft</button>
+      </div>
       <form id="stockForm">
         <div class="section-title">1. Common / Invoice Details</div>
         <div class="grid">
@@ -182,8 +218,14 @@
               
               <div class="item-photo-container photo-box-pending" style="grid-column: 1 / -1;">
                 <label style="color:#1565c0; font-weight:bold;">📸 Product Photo <span class="req">*</span> <span class="photo-status-badge photo-badge-missing">❌ Photo Missing (MANDATORY)</span></label>
-                <input type="file" name="productPhoto" accept="image/*" onchange="checkPhotosRequired()" required>
-                <div class="hint" style="color:#c62828; font-weight:bold;">⚠️ Har item ki photo upload karna mandatory hai! Bina photo ke submit nahi hoga.</div>
+                <input type="file" name="productPhotoCam" accept="image/*" capture="environment" style="display:none;" onchange="handleItemPhotoPicked(this)">
+                <input type="file" name="productPhoto" accept="image/*" style="display:none;" onchange="handleItemPhotoPicked(this)">
+                <div class="photo-btn-row">
+                  <button type="button" class="btn-cam-live" onclick="this.closest('.item-photo-container').querySelector('[name=productPhotoCam]').click()">📷 Live Camera</button>
+                  <button type="button" class="btn-gal-pick" onclick="this.closest('.item-photo-container').querySelector('[name=productPhoto]').click()">🖼️ Gallery</button>
+                </div>
+                <div class="photo-thumb-strip"></div>
+                <div class="hint" style="color:#c62828; font-weight:bold;">⚠️ Har item ki photo upload karna mandatory hai! Live Camera ya Gallery se lein.</div>
               </div>
             </div>
           </div>
@@ -202,17 +244,35 @@
 
         <div class="section-title">4. Upload Photos (Compulsory)</div>
         <div class="grid" style="background:#fff3e0; padding:15px; border-radius:8px; border:1px dashed #ff9800;">
-          <div>
-            <label>Invoice Photo <span class="req">*</span></label>
-            <input type="file" id="invoicePhotos" multiple accept="image/*" onchange="checkPhotosRequired()" required>
+          <div class="common-photo-group" data-group="invoicePhotos">
+            <label>Invoice Photo <span class="req">*</span> <span id="status_invoicePhotos" class="photo-status-badge photo-badge-missing">❌ Missing</span></label>
+            <input type="file" id="invoicePhotosCam" accept="image/*" capture="environment" style="display:none;" onchange="handleCommonPhotoPicked('invoicePhotos', this)">
+            <input type="file" id="invoicePhotos" multiple accept="image/*" style="display:none;" onchange="handleCommonPhotoPicked('invoicePhotos', this)">
+            <div class="photo-btn-row">
+              <button type="button" class="btn-cam-live" onclick="document.getElementById('invoicePhotosCam').click()">📷 Live Camera</button>
+              <button type="button" class="btn-gal-pick" onclick="document.getElementById('invoicePhotos').click()">🖼️ Gallery</button>
+            </div>
+            <div id="thumbs_invoicePhotos" class="photo-thumb-strip"></div>
           </div>
-          <div>
-            <label>Box Photo <span class="req">*</span></label>
-            <input type="file" id="boxPhotos" multiple accept="image/*" onchange="checkPhotosRequired()" required>
+          <div class="common-photo-group" data-group="boxPhotos">
+            <label>Box Photo <span class="req">*</span> <span id="status_boxPhotos" class="photo-status-badge photo-badge-missing">❌ Missing</span></label>
+            <input type="file" id="boxPhotosCam" accept="image/*" capture="environment" style="display:none;" onchange="handleCommonPhotoPicked('boxPhotos', this)">
+            <input type="file" id="boxPhotos" multiple accept="image/*" style="display:none;" onchange="handleCommonPhotoPicked('boxPhotos', this)">
+            <div class="photo-btn-row">
+              <button type="button" class="btn-cam-live" onclick="document.getElementById('boxPhotosCam').click()">📷 Live Camera</button>
+              <button type="button" class="btn-gal-pick" onclick="document.getElementById('boxPhotos').click()">🖼️ Gallery</button>
+            </div>
+            <div id="thumbs_boxPhotos" class="photo-thumb-strip"></div>
           </div>
-          <div>
-            <label>Pavti Photo(s) <span class="req">*</span></label>
-            <input type="file" id="pavtiPhotos" multiple accept="image/*" onchange="checkPhotosRequired()" required>
+          <div class="common-photo-group" data-group="pavtiPhotos">
+            <label>Pavti Photo(s) <span class="req">*</span> <span id="status_pavtiPhotos" class="photo-status-badge photo-badge-missing">❌ Missing</span></label>
+            <input type="file" id="pavtiPhotosCam" accept="image/*" capture="environment" style="display:none;" onchange="handleCommonPhotoPicked('pavtiPhotos', this)">
+            <input type="file" id="pavtiPhotos" multiple accept="image/*" style="display:none;" onchange="handleCommonPhotoPicked('pavtiPhotos', this)">
+            <div class="photo-btn-row">
+              <button type="button" class="btn-cam-live" onclick="document.getElementById('pavtiPhotosCam').click()">📷 Live Camera</button>
+              <button type="button" class="btn-gal-pick" onclick="document.getElementById('pavtiPhotos').click()">🖼️ Gallery</button>
+            </div>
+            <div id="thumbs_pavtiPhotos" class="photo-thumb-strip"></div>
           </div>
         </div>
 
@@ -281,57 +341,30 @@
   }
 
   function checkPhotosRequired() {
-    let invInput = document.getElementById("invoicePhotos");
-    let boxInput = document.getElementById("boxPhotos");
-    let pavtiInput = document.getElementById("pavtiPhotos");
+    let invLen = (window.commonPhotoStore && window.commonPhotoStore.invoicePhotos) ? window.commonPhotoStore.invoicePhotos.length : 0;
+    let boxLen = (window.commonPhotoStore && window.commonPhotoStore.boxPhotos) ? window.commonPhotoStore.boxPhotos.length : 0;
+    let pavtiLen = (window.commonPhotoStore && window.commonPhotoStore.pavtiPhotos) ? window.commonPhotoStore.pavtiPhotos.length : 0;
 
-    let invLen = invInput && invInput.files ? invInput.files.length : 0;
-    let boxLen = boxInput && boxInput.files ? boxInput.files.length : 0;
-    let pavtiLen = pavtiInput && pavtiInput.files ? pavtiInput.files.length : 0;
-    
     let productBoxes = document.querySelectorAll('.product-box');
     let totalItems = productBoxes.length;
     let itemsWithPhoto = 0;
     let missingItemNumbers = [];
 
     productBoxes.forEach((box, index) => {
-      let input = box.querySelector('[name="productPhoto"]');
-      let statusContainer = box.querySelector('.item-photo-container');
-      let badge = box.querySelector('.photo-status-badge');
       let itemNum = index + 1;
       let modName = box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value.trim() : "";
-      let itemText = `Item ${itemNum}` + (modName ? ` (${modName})` : "");
-
-      if (input && input.files && input.files.length > 0) {
+      let itemText = 'Item ' + itemNum + (modName ? ' (' + modName + ')' : '');
+      if (box._photoObj && box._photoObj.data && box._photoObj.data.length >= 50) {
         itemsWithPhoto++;
-        if (statusContainer) {
-          statusContainer.className = 'item-photo-container photo-box-done';
-        }
-        if (badge && !input._cachedB64 && !input._cachingPromise) {
-          badge.className = 'photo-status-badge photo-badge-done';
-          badge.innerText = `✅ Photo Attached (${input.files[0].name})`;
-        }
-        cacheInputPhotos(input, `Item ${itemNum} Photo`, badge);
-        box.classList.remove('item-missing-highlight');
+        renderItemPhotoUI(box);
       } else {
-        resetPhotoInputCache(input);
         missingItemNumbers.push(itemText);
-        if (statusContainer) {
-          statusContainer.className = 'item-photo-container photo-box-pending';
-        }
-        if (badge) {
-          badge.className = 'photo-status-badge photo-badge-missing';
-          badge.innerText = '❌ Photo Missing (MANDATORY)';
-        }
+        renderItemPhotoUI(box);
       }
     });
 
     let btn = document.getElementById("submitBtn");
     let warning = document.getElementById("photoWarning");
-
-    if (invLen > 0) cacheInputPhotos(invInput, "Invoice", null); else resetPhotoInputCache(invInput);
-    if (boxLen > 0) cacheInputPhotos(boxInput, "Box", null); else resetPhotoInputCache(boxInput);
-    if (pavtiLen > 0) cacheInputPhotos(pavtiInput, "Pavti", null); else resetPhotoInputCache(pavtiInput);
 
     let commonPhotosOk = (invLen > 0 && boxLen > 0 && pavtiLen > 0);
     let allProductPhotosOk = (totalItems > 0 && itemsWithPhoto === totalItems);
@@ -344,7 +377,7 @@
         warning.style.background = "#e8f5e9";
         warning.style.color = "#2e7d32";
         warning.style.borderColor = "#2e7d32";
-        warning.innerText = `✅ All ${totalItems} Product Photos + Invoice + Box + Pavti Uploaded! Ready to Submit.`;
+        warning.innerText = '✅ All ' + totalItems + ' Product Photos + Invoice + Box + Pavti Uploaded! Ready to Submit.';
       }
     } else {
       btn.disabled = true;
@@ -354,15 +387,14 @@
         warning.style.background = "#ffebee";
         warning.style.color = "#d32f2f";
         warning.style.borderColor = "#d32f2f";
-        
         let missingReasons = [];
         if (invLen === 0) missingReasons.push("Invoice Photo");
         if (boxLen === 0) missingReasons.push("Box Photo");
         if (pavtiLen === 0) missingReasons.push("Pavti Photo");
         if (missingItemNumbers.length > 0) {
-          missingReasons.push(`${missingItemNumbers.length} of ${totalItems} Items Missing Photo`);
+          missingReasons.push(missingItemNumbers.length + ' of ' + totalItems + ' Items Missing Photo');
         }
-        warning.innerText = `⚠️ MANDATORY: Saare photos upload karein! Missing: ${missingReasons.join(" | ")}`;
+        warning.innerText = '⚠️ MANDATORY: Saare photos upload karein! Missing: ' + missingReasons.join(" | ");
       }
     }
   }
@@ -517,7 +549,7 @@
     const newBox = document.createElement('div');
     newBox.className = 'product-box';
     newBox.innerHTML = `
-      <div class="product-header">📦 Item ${productCount} <span class="remove-btn" onclick="this.closest('.product-box').remove(); checkPhotosRequired();">❌ Remove Item</span></div>
+      <div class="product-header">📦 Item ${productCount} <span class="remove-btn" onclick="removeProductBox(this)">❌ Remove Item</span></div>
       <div class="grid">
         <div><label>Category <span class="req">*</span></label><div class="custom-dropdown"><input type="text" name="category" class="custom-input dynamic-cat" required placeholder="Select Category..." autocomplete="off" autocorrect="off" spellcheck="false"><ul class="dropdown-list"></ul></div></div>
         <div><label>Product / Model Name <span class="req">*</span></label><div class="custom-dropdown"><input type="text" name="modelName" class="custom-input dynamic-model" required placeholder="Select Model..." autocomplete="off" autocorrect="off" spellcheck="false"><ul class="dropdown-list"></ul></div></div>
@@ -528,13 +560,20 @@
         
         <div class="item-photo-container photo-box-pending" style="grid-column: 1 / -1;">
           <label style="color:#1565c0; font-weight:bold;">📸 Product Photo <span class="req">*</span> <span class="photo-status-badge photo-badge-missing">❌ Photo Missing (MANDATORY)</span></label>
-          <input type="file" name="productPhoto" accept="image/*" onchange="checkPhotosRequired()" required>
-          <div class="hint" style="color:#c62828; font-weight:bold;">⚠️ Har item ki photo upload karna mandatory hai! Bina photo ke submit nahi hoga.</div>
+          <input type="file" name="productPhotoCam" accept="image/*" capture="environment" style="display:none;" onchange="handleItemPhotoPicked(this)">
+          <input type="file" name="productPhoto" accept="image/*" style="display:none;" onchange="handleItemPhotoPicked(this)">
+          <div class="photo-btn-row">
+            <button type="button" class="btn-cam-live" onclick="this.closest('.item-photo-container').querySelector('[name=productPhotoCam]').click()">📷 Live Camera</button>
+            <button type="button" class="btn-gal-pick" onclick="this.closest('.item-photo-container').querySelector('[name=productPhoto]').click()">🖼️ Gallery</button>
+          </div>
+          <div class="photo-thumb-strip"></div>
+          <div class="hint" style="color:#c62828; font-weight:bold;">⚠️ Har item ki photo upload karna mandatory hai! Live Camera ya Gallery se lein.</div>
         </div>
       </div>
     `;
     container.appendChild(newBox);
-    checkPhotosRequired(); 
+    checkPhotosRequired();
+    saveFormData(); 
   }
 
   // --- BULLETPROOF ULTRA-FAST FULL-HD (1920px) COMPRESSION (CRYSTAL CLEAR QUALITY) ---
@@ -806,12 +845,231 @@
 
   const delay = ms => new Promise(res => setTimeout(res, ms));
 
+
+  // === BULLETPROOF INDEXEDDB + LOCALSTORAGE DRAFT ENGINE ===
+  const DRAFT_STORAGE_KEY = 'yashStockDraft_v2';
+  const IDB_NAME = 'YashBoxInwardDraftDB';
+  const IDB_STORE = 'photos';
+  window.commonPhotoStore = { invoicePhotos: [], boxPhotos: [], pavtiPhotos: [] };
+
+  function openDraftDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = (e) => resolve(e.target.result);
+      req.onerror = (e) => reject(e.target.error);
+    });
+  }
+
+  async function idbSetPhoto(key, value) {
+    try {
+      const db = await openDraftDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put({ key: key, value: value });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) { return false; }
+  }
+
+  async function idbGetPhoto(key) {
+    try {
+      const db = await openDraftDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result ? req.result.value : null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) { return null; }
+  }
+
+  async function idbClearAllPhotos() {
+    try {
+      const db = await openDraftDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) { return false; }
+  }
+
+  function syncProductPhotosToIDB() {
+    const boxes = document.querySelectorAll('.product-box');
+    const arr = Array.from(boxes).map(b => b._photoObj || null);
+    idbSetPhoto('productPhotos', arr);
+  }
+
+  function renderCommonPhotoGroup(groupId) {
+    const list = window.commonPhotoStore[groupId] || [];
+    const statusEl = document.getElementById('status_' + groupId);
+    const thumbsEl = document.getElementById('thumbs_' + groupId);
+    if (statusEl) {
+      if (list.length > 0) {
+        statusEl.className = 'photo-status-badge photo-badge-done';
+        statusEl.innerText = '✅ ' + list.length + ' Ready';
+      } else {
+        statusEl.className = 'photo-status-badge photo-badge-missing';
+        statusEl.innerText = '❌ Missing';
+      }
+    }
+    if (thumbsEl) {
+      thumbsEl.innerHTML = list.map((p, idx) => {
+        const src = 'data:' + (p.mimeType || 'image/jpeg') + ';base64,' + p.data;
+        return '<div class="photo-thumb-wrap">' +
+          '<img src="' + src + '" alt="Photo">' +
+          '<button type="button" class="photo-thumb-del" onclick="removeCommonPhoto(\'' + groupId + '\', ' + idx + ')">✕</button>' +
+        '</div>';
+      }).join('');
+    }
+  }
+
+  function renderItemPhotoUI(box) {
+    const container = box.querySelector('.item-photo-container');
+    const badge = box.querySelector('.photo-status-badge');
+    const thumbs = box.querySelector('.photo-thumb-strip');
+    const p = box._photoObj;
+    if (p && p.data && p.data.length >= 50) {
+      if (container) container.className = 'item-photo-container photo-box-done';
+      if (badge) {
+        const kb = Math.round((p.data.length * 0.75) / 1024);
+        badge.className = 'photo-status-badge photo-badge-done';
+        badge.innerText = '✅ Photo Ready (' + kb + ' KB)';
+      }
+      if (thumbs) {
+        const src = 'data:' + (p.mimeType || 'image/jpeg') + ';base64,' + p.data;
+        thumbs.innerHTML = '<div class="photo-thumb-wrap">' +
+          '<img src="' + src + '" alt="Product Photo">' +
+          '<button type="button" class="photo-thumb-del" onclick="removeItemPhoto(this)">✕</button>' +
+        '</div>';
+      }
+      box.classList.remove('item-missing-highlight');
+    } else {
+      if (container) container.className = 'item-photo-container photo-box-pending';
+      if (badge) {
+        badge.className = 'photo-status-badge photo-badge-missing';
+        badge.innerText = '❌ Photo Missing (MANDATORY)';
+      }
+      if (thumbs) thumbs.innerHTML = '';
+    }
+  }
+
+  async function handleCommonPhotoPicked(groupId, inputEl) {
+    if (!inputEl || !inputEl.files || inputEl.files.length === 0) return;
+    const files = Array.from(inputEl.files);
+    const statusEl = document.getElementById('status_' + groupId);
+    if (statusEl) {
+      statusEl.className = 'photo-status-badge photo-badge-done';
+      statusEl.innerText = '⏳ Compressing...';
+    }
+    for (let i = 0; i < files.length; i++) {
+      let res = await compressImage(files[i], groupId + ' ' + (i + 1));
+      if ((!res || !res.data || res.data.length < 50) && files[i]) {
+        res = await directReadBase64(files[i]);
+      }
+      if (res && res.data && res.data.length >= 50) {
+        window.commonPhotoStore[groupId].push(res);
+      } else {
+        alert('❌ Photo encode nahi ho payi. Kripya dobara photo lein.');
+      }
+      await delay(40);
+    }
+    inputEl.value = '';
+    renderCommonPhotoGroup(groupId);
+    idbSetPhoto(groupId, window.commonPhotoStore[groupId]);
+    checkPhotosRequired();
+    saveFormData();
+  }
+
+  async function handleItemPhotoPicked(inputEl) {
+    if (!inputEl || !inputEl.files || inputEl.files.length === 0) return;
+    const box = inputEl.closest('.product-box');
+    const file = inputEl.files[0];
+    const badge = box.querySelector('.photo-status-badge');
+    if (badge) {
+      badge.className = 'photo-status-badge photo-badge-done';
+      badge.innerText = '⏳ Compressing...';
+    }
+    let res = await compressImage(file, 'Product Photo');
+    if ((!res || !res.data || res.data.length < 50) && file) {
+      res = await directReadBase64(file);
+    }
+    inputEl.value = '';
+    if (res && res.data && res.data.length >= 50) {
+      box._photoObj = res;
+      renderItemPhotoUI(box);
+      syncProductPhotosToIDB();
+      checkPhotosRequired();
+      saveFormData();
+    } else {
+      if (badge) {
+        badge.className = 'photo-status-badge photo-badge-missing';
+        badge.innerText = '❌ Photo read failed - dobara lein';
+      }
+      alert('❌ Photo encode nahi ho payi. Kripya dobara camera ya gallery se photo chunein.');
+    }
+  }
+
+  function removeCommonPhoto(groupId, idx) {
+    if (!window.commonPhotoStore[groupId]) return;
+    window.commonPhotoStore[groupId].splice(idx, 1);
+    renderCommonPhotoGroup(groupId);
+    idbSetPhoto(groupId, window.commonPhotoStore[groupId]);
+    checkPhotosRequired();
+  }
+
+  function removeItemPhoto(btn) {
+    const box = btn.closest('.product-box');
+    if (!box) return;
+    box._photoObj = null;
+    renderItemPhotoUI(box);
+    syncProductPhotosToIDB();
+    checkPhotosRequired();
+  }
+
+  function removeProductBox(btn) {
+    const box = btn.closest('.product-box');
+    if (box) box.remove();
+    syncProductPhotosToIDB();
+    checkPhotosRequired();
+    saveFormData();
+  }
+
+  async function clearDraftManually() {
+    if (!confirm('Kya aap poora bhara hua draft (items aur photos) clear karna chahte hain?')) return;
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+    localStorage.removeItem('yashStockDraft');
+    await idbClearAllPhotos();
+    window.commonPhotoStore = { invoicePhotos: [], boxPhotos: [], pavtiPhotos: [] };
+    document.getElementById('stockForm').reset();
+    document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());
+    const firstBox = document.querySelector('.product-box');
+    if (firstBox) {
+      firstBox._photoObj = null;
+      renderItemPhotoUI(firstBox);
+    }
+    ['invoicePhotos', 'boxPhotos', 'pavtiPhotos'].forEach(renderCommonPhotoGroup);
+    productCount = 1;
+    setDefaultDateTimeIfEmpty();
+    checkPhotosRequired();
+    const msg = document.getElementById('message');
+    if (msg) msg.innerText = '';
+  }
+
   async function submitData() {
     const form = document.getElementById("stockForm"); 
     const btn = document.getElementById("submitBtn");
     const msg = document.getElementById("message");
 
-    // 1. STRICT FORM VALIDATION
     if (!form.checkValidity()) {
       form.reportValidity(); 
       return; 
@@ -823,147 +1081,77 @@
       return;
     }
 
-    // 2. STRICT COMMON PHOTOS VALIDATION
-    let invInput = document.getElementById("invoicePhotos");
-    let boxInput = document.getElementById("boxPhotos");
-    let pavtiInput = document.getElementById("pavtiPhotos");
+    let invoicePhotosB64 = window.commonPhotoStore.invoicePhotos || [];
+    let boxPhotosB64 = window.commonPhotoStore.boxPhotos || [];
+    let pavtiPhotosB64 = window.commonPhotoStore.pavtiPhotos || [];
 
-    let invLen = invInput && invInput.files ? invInput.files.length : 0;
-    let boxLen = boxInput && boxInput.files ? boxInput.files.length : 0;
-    let pavtiLen = pavtiInput && pavtiInput.files ? pavtiInput.files.length : 0;
+    if (invoicePhotosB64.length === 0) { alert("❌ Invoice Photo upload karna COMPULSORY hai!"); return; }
+    if (boxPhotosB64.length === 0) { alert("❌ Box Photo upload karna COMPULSORY hai!"); return; }
+    if (pavtiPhotosB64.length === 0) { alert("❌ Pavti Photo upload karna COMPULSORY hai!"); return; }
 
-    if (invLen === 0) {
-      alert("❌ Invoice Photo upload karna COMPULSORY hai!");
-      invInput.focus();
-      return;
-    }
-    if (boxLen === 0) {
-      alert("❌ Box Photo upload karna COMPULSORY hai!");
-      boxInput.focus();
-      return;
-    }
-    if (pavtiLen === 0) {
-      alert("❌ Pavti Photo upload karna COMPULSORY hai!");
-      pavtiInput.focus();
-      return;
-    }
-
-    // 3. STRICT VALIDATION: EVERY PRODUCT ITEM MUST HAVE A PHOTO
     let missingPhotoItems = [];
     for (let i = 0; i < productBoxes.length; i++) {
       let box = productBoxes[i];
-      let pPhotoInput = box.querySelector('[name="productPhoto"]');
       let modName = box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value.trim() : "";
-      let itemLabel = `Item ${i + 1}` + (modName ? ` (${modName})` : "");
-      let statusContainer = box.querySelector('.item-photo-container');
-
-      if (!pPhotoInput || !pPhotoInput.files || pPhotoInput.files.length === 0) {
+      let itemLabel = 'Item ' + (i + 1) + (modName ? ' (' + modName + ')' : '');
+      if (!box._photoObj || !box._photoObj.data || box._photoObj.data.length < 50) {
         missingPhotoItems.push(itemLabel);
         box.classList.add('item-missing-highlight');
-        if (statusContainer) {
-          statusContainer.className = 'item-photo-container photo-box-missing';
-        }
       } else {
         box.classList.remove('item-missing-highlight');
       }
     }
 
     if (missingPhotoItems.length > 0) {
-      alert("❌ ORDER INCOMPLETE! Har item ka photo upload karna MANDATORY hai.\n\nNiche diye gaye " + missingPhotoItems.length + " items ki photo missing hai:\n• " + missingPhotoItems.join("\n• ") + "\n\nKripya sabhi items ki photo upload karein, bina photo ke order submit nahi hoga!");
+      alert("❌ ORDER INCOMPLETE! Har item ka photo upload karna MANDATORY hai.\n\nNiche diye gaye " + missingPhotoItems.length + " items ki photo missing hai:\n• " + missingPhotoItems.join("\n• "));
       msg.style.color = "red";
-      msg.innerText = `❌ ${missingPhotoItems.length} items ki photo missing hai! Pehle sabhi photos upload karein.`;
+      msg.innerText = '❌ ' + missingPhotoItems.length + ' items ki photo missing hai!';
       checkPhotosRequired();
       return;
     }
 
     btn.disabled = true;
     btn.classList.remove("btn-ready");
-    btn.innerText = "Processing Photos... ⏳";
+    btn.innerText = "Preparing Upload... ⏳";
     msg.style.color = "#1565c0";
-    msg.innerText = "Optimizing photos for super-fast upload...";
+    msg.innerText = "Preparing data and photos for Google Cloud...";
 
     try {
-      const getB64Array = async (inputId, label) => {
-        let inputElem = document.getElementById(inputId);
-        if (inputElem && inputElem._cachingPromise) {
-          btn.innerText = `Finishing ${label} Photo ⏳`;
-          await inputElem._cachingPromise;
-        }
-        const sig = getFilesSignature(inputElem ? inputElem.files : null);
-        if (inputElem && inputElem._cachedSig === sig && Array.isArray(inputElem._cachedB64) && inputElem._cachedB64.length > 0 && inputElem._cachedB64.every(x => x && x.data && x.data.length >= 50)) {
-          return inputElem._cachedB64;
-        }
-        let arr = [];
-        let files = inputElem && inputElem.files ? inputElem.files : [];
-        for (let i = 0; i < files.length; i++) {
-           btn.innerText = `Compressing ${label} (${i + 1}/${files.length}) ⏳`;
-           msg.innerText = `Processing ${label} Photo ${i + 1} of ${files.length}...`;
-           arr.push(await compressImage(files[i], `${label} ${i + 1}`));
-           await delay(60);
-        }
-        return arr;
-      };
-
-      let invoicePhotosB64 = await getB64Array('invoicePhotos', 'Invoice');
-      let boxPhotosB64 = await getB64Array('boxPhotos', 'Box');
-      let pavtiPhotosB64 = await getB64Array('pavtiPhotos', 'Pavti');
-
       let items = [];
       for (let i = 0; i < productBoxes.length; i++) {
-         let box = productBoxes[i];
-         let pPhotoInput = box.querySelector('[name="productPhoto"]');
-         let pPhotoFile = pPhotoInput && pPhotoInput.files ? pPhotoInput.files[0] : null;
-         
-         if (!pPhotoFile) {
-           throw new Error(`Item ${i + 1} ki photo missing hai! Sabhi photos compulsory hain.`);
-         }
-
-         btn.innerText = `Preparing Item ${i + 1} Photo ⏳`;
-         msg.innerText = `Processing Product Photo for Item ${i + 1}...`;
-         if (pPhotoInput._cachingPromise) {
-           await pPhotoInput._cachingPromise;
-         }
-         const itemSig = getFilesSignature(pPhotoInput.files);
-         let pPhotoB64 = (pPhotoInput._cachedSig === itemSig && Array.isArray(pPhotoInput._cachedB64) && pPhotoInput._cachedB64[0]) ? pPhotoInput._cachedB64[0] : null;
-         if (!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) {
-           await delay(60);
-           pPhotoB64 = await compressImage(pPhotoFile, `Item ${i + 1} Photo`);
-           await delay(60);
-           if ((!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) && pPhotoFile) { pPhotoB64 = await directReadBase64(pPhotoFile); }
-         }
-
-         if (!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) {
-           throw new Error(`Item ${i + 1} photo encode nahi ho payi. Kripya photo dobara choose karein.`);
-         }
-
-         items.push({
-            category: box.querySelector('[name="category"]') ? box.querySelector('[name="category"]').value : "",
-            modelName: box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value : "",
-            piecesPerCarton: box.querySelector('[name="piecesPerCarton"]') ? box.querySelector('[name="piecesPerCarton"]').value : "0",
-            actualQty: box.querySelector('[name="actualQty"]') ? box.querySelector('[name="actualQty"]').value : "0",
-            shortageQty: box.querySelector('[name="shortageQty"]') ? box.querySelector('[name="shortageQty"]').value : "0",
-            doaQty: box.querySelector('[name="doaQty"]') ? box.querySelector('[name="doaQty"]').value : "0",
-            productPhotoB64: pPhotoB64 
-         });
+        let box = productBoxes[i];
+        let pPhotoB64 = box._photoObj;
+        if (!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) {
+          throw new Error('Item ' + (i + 1) + ' photo encode nahi ho payi. Kripya photo dobara choose karein.');
+        }
+        items.push({
+          category: box.querySelector('[name="category"]') ? box.querySelector('[name="category"]').value : "",
+          modelName: box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value : "",
+          piecesPerCarton: box.querySelector('[name="piecesPerCarton"]') ? box.querySelector('[name="piecesPerCarton"]').value : "0",
+          actualQty: box.querySelector('[name="actualQty"]') ? box.querySelector('[name="actualQty"]').value : "0",
+          shortageQty: box.querySelector('[name="shortageQty"]') ? box.querySelector('[name="shortageQty"]').value : "0",
+          doaQty: box.querySelector('[name="doaQty"]') ? box.querySelector('[name="doaQty"]').value : "0",
+          productPhotoB64: pPhotoB64
+        });
       }
 
       let payload = {
-         inwardDate: document.querySelector('[name="inwardDate"]') ? document.querySelector('[name="inwardDate"]').value : "",
-         inwardTime: document.querySelector('[name="inwardTime"]') ? document.querySelector('[name="inwardTime"]').value : "",
-         staffName: document.querySelector('[name="staffName"]') ? document.querySelector('[name="staffName"]').value : "",
-         companyName: document.querySelector('#companyName') ? document.querySelector('#companyName').value.trim() : "",
-         commonBrand: document.querySelector('#commonBrand') ? document.querySelector('#commonBrand').value : "", 
-         transporter: document.querySelector('[name="transporter"]') ? document.querySelector('[name="transporter"]').value : "", 
-         lrNumber: document.querySelector('[name="lrNumber"]') ? document.querySelector('[name="lrNumber"]').value : "",
-         masterCartons: document.querySelector('[name="masterCartons"]') ? document.querySelector('[name="masterCartons"]').value : "0",
-         invoiceNo: document.querySelector('[name="invoiceNo"]') ? document.querySelector('[name="invoiceNo"]').value : "",
-         invoiceDate: document.querySelector('[name="invoiceDate"]') ? document.querySelector('[name="invoiceDate"]').value : "",
-         missingModel: document.querySelector('[name="missingProduct"]') ? document.querySelector('[name="missingProduct"]').value : "-",
-         missingQty: document.querySelector('[name="missingQty"]') ? document.querySelector('[name="missingQty"]').value : "0",
-         invoicePhotosB64: invoicePhotosB64,
-         boxPhotosB64: boxPhotosB64,
-         pavtiPhotosB64: pavtiPhotosB64,
-         items: items
+        inwardDate: document.querySelector('[name="inwardDate"]') ? document.querySelector('[name="inwardDate"]').value : "",
+        inwardTime: document.querySelector('[name="inwardTime"]') ? document.querySelector('[name="inwardTime"]').value : "",
+        staffName: document.querySelector('[name="staffName"]') ? document.querySelector('[name="staffName"]').value : "",
+        companyName: document.querySelector('#companyName') ? document.querySelector('#companyName').value.trim() : "",
+        commonBrand: document.querySelector('#commonBrand') ? document.querySelector('#commonBrand').value : "",
+        transporter: document.querySelector('[name="transporter"]') ? document.querySelector('[name="transporter"]').value : "",
+        lrNumber: document.querySelector('[name="lrNumber"]') ? document.querySelector('[name="lrNumber"]').value : "",
+        masterCartons: document.querySelector('[name="masterCartons"]') ? document.querySelector('[name="masterCartons"]').value : "0",
+        invoiceNo: document.querySelector('[name="invoiceNo"]') ? document.querySelector('[name="invoiceNo"]').value : "",
+        invoiceDate: document.querySelector('[name="invoiceDate"]') ? document.querySelector('[name="invoiceDate"]').value : "",
+        missingModel: document.querySelector('[name="missingProduct"]') ? document.querySelector('[name="missingProduct"]').value : "-",
+        missingQty: document.querySelector('[name="missingQty"]') ? document.querySelector('[name="missingQty"]').value : "0",
+        invoicePhotosB64: invoicePhotosB64,
+        boxPhotosB64: boxPhotosB64,
+        pavtiPhotosB64: pavtiPhotosB64,
+        items: items
       };
 
       btn.innerText = "Saving to Google Server (Super Fast) 🚀...";
@@ -974,11 +1162,14 @@
           msg.innerText = response;
           if (response && response.includes("✅")) {
             msg.style.color = "green";
+            localStorage.removeItem(DRAFT_STORAGE_KEY);
+            localStorage.removeItem('yashStockDraft');
+            idbClearAllPhotos();
+            window.commonPhotoStore = { invoicePhotos: [], boxPhotos: [], pavtiPhotos: [] };
+            ['invoicePhotos', 'boxPhotos', 'pavtiPhotos'].forEach(renderCommonPhotoGroup);
             form.reset();
-            resetPhotoInputCache(document.getElementById('invoicePhotos'));
-            resetPhotoInputCache(document.getElementById('boxPhotos'));
-            resetPhotoInputCache(document.getElementById('pavtiPhotos'));
-            document.querySelectorAll('[name="productPhoto"]').forEach(resetPhotoInputCache); 
+            const firstB = document.querySelector('.product-box');
+            if (firstB) { firstB._photoObj = null; renderItemPhotoUI(firstB); } 
             document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());
             document.querySelectorAll('.qty-short, .qty-extra').forEach(el => {
                 el.className = 'qty-ok';
@@ -1143,24 +1334,49 @@
       }
     });
   }
-  // 1. DATA AUTO-SAVE KARNE KA FUNCTION
+  // 1. COMPLETE DATA + ITEMS AUTO-SAVE (LOCALSTORAGE + INDEXEDDB)
 function saveFormData() {
-  const formData = {
-    inwardDate: document.querySelector('[name="inwardDate"]').value,
-    inwardTime: document.querySelector('[name="inwardTime"]').value,
-    lrNumber: document.querySelector('[name="lrNumber"]').value,
-    masterCartons: document.querySelector('[name="masterCartons"]').value,
-    invoiceNo: document.querySelector('[name="invoiceNo"]').value,
-    invoiceDate: document.querySelector('[name="invoiceDate"]').value,
-    companyName: document.querySelector('#companyName') ? document.querySelector('#companyName').value : '',
-  };
-  localStorage.setItem('yashStockDraft', JSON.stringify(formData));
+  try {
+    const productBoxes = document.querySelectorAll('.product-box');
+    const items = Array.from(productBoxes).map(box => ({
+      category: box.querySelector('[name="category"]') ? box.querySelector('[name="category"]').value : '',
+      modelName: box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value : '',
+      piecesPerCarton: box.querySelector('[name="piecesPerCarton"]') ? box.querySelector('[name="piecesPerCarton"]').value : '',
+      actualQty: box.querySelector('[name="actualQty"]') ? box.querySelector('[name="actualQty"]').value : '',
+      shortageQty: box.querySelector('[name="shortageQty"]') ? box.querySelector('[name="shortageQty"]').value : '0',
+      shortageClass: box.querySelector('[name="shortageQty"]') ? box.querySelector('[name="shortageQty"]').className : 'qty-ok',
+      doaQty: box.querySelector('[name="doaQty"]') ? box.querySelector('[name="doaQty"]').value : '0'
+    }));
+
+    const formData = {
+      inwardDate: document.querySelector('[name="inwardDate"]') ? document.querySelector('[name="inwardDate"]').value : '',
+      inwardTime: document.querySelector('[name="inwardTime"]') ? document.querySelector('[name="inwardTime"]').value : '',
+      transporter: document.querySelector('[name="transporter"]') ? document.querySelector('[name="transporter"]').value : '',
+      companyName: document.querySelector('#companyName') ? document.querySelector('#companyName').value : '',
+      lrNumber: document.querySelector('[name="lrNumber"]') ? document.querySelector('[name="lrNumber"]').value : '',
+      masterCartons: document.querySelector('[name="masterCartons"]') ? document.querySelector('[name="masterCartons"]').value : '',
+      invoiceNo: document.querySelector('[name="invoiceNo"]') ? document.querySelector('[name="invoiceNo"]').value : '',
+      invoiceDate: document.querySelector('[name="invoiceDate"]') ? document.querySelector('[name="invoiceDate"]').value : '',
+      commonBrand: document.querySelector('#commonBrand') ? document.querySelector('#commonBrand').value : '',
+      missingCat: document.querySelector('[name="missingCat"]') ? document.querySelector('[name="missingCat"]').value : '',
+      missingProduct: document.querySelector('[name="missingProduct"]') ? document.querySelector('[name="missingProduct"]').value : '',
+      missingQty: document.querySelector('[name="missingQty"]') ? document.querySelector('[name="missingQty"]').value : '0',
+      items: items
+    };
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formData));
+  } catch (e) { console.warn('Draft save error:', e); }
 }
 
-// 2. FORM MEIN KUCH BHI TYPE KARNE PAR SAVE KAREGA
-document.getElementById('stockForm').addEventListener('input', saveFormData);
+const stockFormEl = document.getElementById('stockForm');
+if (stockFormEl) {
+  stockFormEl.addEventListener('input', saveFormData);
+  stockFormEl.addEventListener('change', saveFormData);
+}
+window.addEventListener('pagehide', saveFormData);
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'hidden') saveFormData();
+});
 
-// 3. REFRESH HONE PAR DATA WAPAS LAANE KA FUNCTION
 function setDefaultDateTimeIfEmpty() {
   const dateInput = document.querySelector('[name="inwardDate"]');
   const timeInput = document.querySelector('[name="inwardTime"]');
@@ -1169,39 +1385,82 @@ function setDefaultDateTimeIfEmpty() {
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
-    dateInput.value = `${yyyy}-${mm}-${dd}`;
+    dateInput.value = yyyy + '-' + mm + '-' + dd;
   }
   if (timeInput && !timeInput.value) {
     const hh = String(now.getHours()).padStart(2, '0');
     const min = String(now.getMinutes()).padStart(2, '0');
-    timeInput.value = `${hh}:${min}`;
+    timeInput.value = hh + ':' + min;
   }
 }
 
-function loadFormData() {
-  const savedData = localStorage.getItem('yashStockDraft');
-  if (savedData) {
-    const formData = JSON.parse(savedData);
-    document.querySelector('[name="inwardDate"]').value = formData.inwardDate || '';
-    document.querySelector('[name="inwardTime"]').value = formData.inwardTime || '';
-    document.querySelector('[name="lrNumber"]').value = formData.lrNumber || '';
-    document.querySelector('[name="masterCartons"]').value = formData.masterCartons || '';
-    document.querySelector('[name="invoiceNo"]').value = formData.invoiceNo || '';
-    document.querySelector('[name="invoiceDate"]').value = formData.invoiceDate || '';
-    if (document.querySelector('#companyName')) document.querySelector('#companyName').value = formData.companyName || '';
-  }
-  if (document.querySelector('#companyName')) document.querySelector('#companyName').value = '';
-            setDefaultDateTimeIfEmpty();
+async function loadFormData() {
+  try {
+    const savedData = localStorage.getItem(DRAFT_STORAGE_KEY) || localStorage.getItem('yashStockDraft');
+    if (savedData) {
+      const formData = JSON.parse(savedData);
+      if (document.querySelector('[name="inwardDate"]') && formData.inwardDate) document.querySelector('[name="inwardDate"]').value = formData.inwardDate;
+      if (document.querySelector('[name="inwardTime"]') && formData.inwardTime) document.querySelector('[name="inwardTime"]').value = formData.inwardTime;
+      if (document.querySelector('[name="transporter"]')) document.querySelector('[name="transporter"]').value = formData.transporter || '';
+      if (document.querySelector('#companyName')) document.querySelector('#companyName').value = formData.companyName || '';
+      if (document.querySelector('[name="lrNumber"]')) document.querySelector('[name="lrNumber"]').value = formData.lrNumber || '';
+      if (document.querySelector('[name="masterCartons"]')) document.querySelector('[name="masterCartons"]').value = formData.masterCartons || '';
+      if (document.querySelector('[name="invoiceNo"]')) document.querySelector('[name="invoiceNo"]').value = formData.invoiceNo || '';
+      if (document.querySelector('[name="invoiceDate"]')) document.querySelector('[name="invoiceDate"]').value = formData.invoiceDate || '';
+      if (document.querySelector('#commonBrand')) document.querySelector('#commonBrand').value = formData.commonBrand || '';
+      if (document.querySelector('[name="missingCat"]')) document.querySelector('[name="missingCat"]').value = formData.missingCat || '';
+      if (document.querySelector('[name="missingProduct"]')) document.querySelector('[name="missingProduct"]').value = formData.missingProduct || '';
+      if (document.querySelector('[name="missingQty"]')) document.querySelector('[name="missingQty"]').value = formData.missingQty || '0';
+
+      if (Array.isArray(formData.items) && formData.items.length > 0) {
+        while (document.querySelectorAll('.product-box').length < formData.items.length) {
+          addProduct();
+        }
+        const boxes = document.querySelectorAll('.product-box');
+        formData.items.forEach((it, idx) => {
+          const box = boxes[idx];
+          if (!box) return;
+          if (box.querySelector('[name="category"]')) box.querySelector('[name="category"]').value = it.category || '';
+          if (box.querySelector('[name="modelName"]')) box.querySelector('[name="modelName"]').value = it.modelName || '';
+          if (box.querySelector('[name="piecesPerCarton"]')) box.querySelector('[name="piecesPerCarton"]').value = it.piecesPerCarton || '';
+          if (box.querySelector('[name="actualQty"]')) box.querySelector('[name="actualQty"]').value = it.actualQty || '';
+          if (box.querySelector('[name="shortageQty"]')) {
+            box.querySelector('[name="shortageQty"]').value = it.shortageQty || '0';
+            box.querySelector('[name="shortageQty"]').className = it.shortageClass || 'qty-ok';
+          }
+          if (box.querySelector('[name="doaQty"]')) box.querySelector('[name="doaQty"]').value = it.doaQty || '0';
+        });
+      }
+    }
+
+    // Restore Photos from IndexedDB
+    const [invP, boxP, pavP, prodP] = await Promise.all([
+      idbGetPhoto('invoicePhotos'),
+      idbGetPhoto('boxPhotos'),
+      idbGetPhoto('pavtiPhotos'),
+      idbGetPhoto('productPhotos')
+    ]);
+    if (Array.isArray(invP)) window.commonPhotoStore.invoicePhotos = invP;
+    if (Array.isArray(boxP)) window.commonPhotoStore.boxPhotos = boxP;
+    if (Array.isArray(pavP)) window.commonPhotoStore.pavtiPhotos = pavP;
+    ['invoicePhotos', 'boxPhotos', 'pavtiPhotos'].forEach(renderCommonPhotoGroup);
+
+    if (Array.isArray(prodP)) {
+      const boxes = document.querySelectorAll('.product-box');
+      prodP.forEach((pObj, idx) => {
+        if (boxes[idx] && pObj && pObj.data) {
+          boxes[idx]._photoObj = pObj;
+          renderItemPhotoUI(boxes[idx]);
+        }
+      });
+    }
+  } catch (e) { console.warn('Draft restore error:', e); }
+
+  setDefaultDateTimeIfEmpty();
+  checkPhotosRequired();
 }
 
-// 4. PAGE LOAD HOTE HI DATA BHAR DEGA
 window.addEventListener('load', loadFormData);
-
-// 5. PAGE GALTI SE REFRESH HONE PAR WARNING DEGA
-window.addEventListener('beforeunload', function (e) {
-  e.preventDefault();
-  e.returnValue = '';
-});
 </script>
 <!-- PHOTO VIEWER MODAL (CRISP FULL-HD PREVIEW) -->
 <div id="photoModal" style="display:none; position:fixed; z-index:99999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.94); flex-direction:column; justify-content:center; align-items:center; padding:10px; box-sizing:border-box;" onclick="if(event.target===this)closePhotoModal()">

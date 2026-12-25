@@ -219,7 +219,7 @@
               <div class="item-photo-container photo-box-pending" style="grid-column: 1 / -1;">
                 <label style="color:#1565c0; font-weight:bold;">📸 Product Photo <span class="req">*</span> <span class="photo-status-badge photo-badge-missing">❌ Photo Missing (MANDATORY)</span></label>
                 <input type="file" name="productPhotoCam" accept="image/*" capture="environment" style="display:none;" onchange="handleItemPhotoPicked(this)">
-                <input type="file" name="productPhoto" accept="image/*" style="display:none;" onchange="handleItemPhotoPicked(this)">
+                <input type="file" name="productPhoto" multiple accept="image/*" style="display:none;" onchange="handleItemPhotoPicked(this)">
                 <div class="photo-btn-row">
                   <button type="button" class="btn-cam-live" onclick="this.closest('.item-photo-container').querySelector('[name=productPhotoCam]').click()">📷 Live Camera</button>
                   <button type="button" class="btn-gal-pick" onclick="this.closest('.item-photo-container').querySelector('[name=productPhoto]').click()">🖼️ Gallery</button>
@@ -354,7 +354,8 @@
       let itemNum = index + 1;
       let modName = box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value.trim() : "";
       let itemText = 'Item ' + itemNum + (modName ? ' (' + modName + ')' : '');
-      if (box._photoObj && box._photoObj.data && box._photoObj.data.length >= 50) {
+      const pList = Array.isArray(box._photoList) ? box._photoList : (box._photoObj && box._photoObj.data ? [box._photoObj] : []);
+      if (pList.length > 0 && pList.every(p => p && p.data && p.data.length >= 50)) {
         itemsWithPhoto++;
         renderItemPhotoUI(box);
       } else {
@@ -426,6 +427,21 @@
         
         document.getElementById("loginLoader").style.display = "none";
         document.getElementById("loginFormArea").style.display = "block";
+        // SSO Auto-login for Master App container
+        const urlParams = new URLSearchParams(window.location.search);
+        const passedEmpId = (urlParams.get("empId") || localStorage.getItem("ym_master_id") || "").trim().toLowerCase();
+        const passedName = (urlParams.get("name") || localStorage.getItem("ym_master_name") || "").trim();
+
+        if (passedEmpId || passedName) {
+          let matchedUser = staffListObj.find(s => (passedEmpId && s.id === passedEmpId) || (passedName && s.n.toLowerCase() === passedName.toLowerCase()));
+          if (matchedUser) {
+            document.getElementById("loginScreen").style.display = "none";
+            document.getElementById("mainApp").style.display = "block";
+            document.getElementById("mainStaffName").value = matchedUser.n;
+            if (document.getElementById("loginError")) document.getElementById("loginError").style.display = "none";
+          }
+        }
+
       })
       .getDropdownData();
       
@@ -561,7 +577,7 @@
         <div class="item-photo-container photo-box-pending" style="grid-column: 1 / -1;">
           <label style="color:#1565c0; font-weight:bold;">📸 Product Photo <span class="req">*</span> <span class="photo-status-badge photo-badge-missing">❌ Photo Missing (MANDATORY)</span></label>
           <input type="file" name="productPhotoCam" accept="image/*" capture="environment" style="display:none;" onchange="handleItemPhotoPicked(this)">
-          <input type="file" name="productPhoto" accept="image/*" style="display:none;" onchange="handleItemPhotoPicked(this)">
+          <input type="file" name="productPhoto" multiple accept="image/*" style="display:none;" onchange="handleItemPhotoPicked(this)">
           <div class="photo-btn-row">
             <button type="button" class="btn-cam-live" onclick="this.closest('.item-photo-container').querySelector('[name=productPhotoCam]').click()">📷 Live Camera</button>
             <button type="button" class="btn-gal-pick" onclick="this.closest('.item-photo-container').querySelector('[name=productPhoto]').click()">🖼️ Gallery</button>
@@ -905,7 +921,7 @@
 
   function syncProductPhotosToIDB() {
     const boxes = document.querySelectorAll('.product-box');
-    const arr = Array.from(boxes).map(b => b._photoObj || null);
+    const arr = Array.from(boxes).map(b => Array.isArray(b._photoList) ? b._photoList : []);
     idbSetPhoto('productPhotos', arr);
   }
 
@@ -937,20 +953,23 @@
     const container = box.querySelector('.item-photo-container');
     const badge = box.querySelector('.photo-status-badge');
     const thumbs = box.querySelector('.photo-thumb-strip');
-    const p = box._photoObj;
-    if (p && p.data && p.data.length >= 50) {
+    const list = Array.isArray(box._photoList) ? box._photoList : (box._photoObj && box._photoObj.data ? [box._photoObj] : []);
+    box._photoList = list;
+    if (list.length > 0) {
       if (container) container.className = 'item-photo-container photo-box-done';
       if (badge) {
-        const kb = Math.round((p.data.length * 0.75) / 1024);
+        const totalKb = Math.round(list.reduce((acc, p) => acc + ((p.data ? p.data.length : 0) * 0.75), 0) / 1024);
         badge.className = 'photo-status-badge photo-badge-done';
-        badge.innerText = '✅ Photo Ready (' + kb + ' KB)';
+        badge.innerText = '✅ ' + list.length + ' Photo(s) Ready (' + totalKb + ' KB)';
       }
       if (thumbs) {
-        const src = 'data:' + (p.mimeType || 'image/jpeg') + ';base64,' + p.data;
-        thumbs.innerHTML = '<div class="photo-thumb-wrap">' +
-          '<img src="' + src + '" alt="Product Photo">' +
-          '<button type="button" class="photo-thumb-del" onclick="removeItemPhoto(this)">✕</button>' +
-        '</div>';
+        thumbs.innerHTML = list.map((p, idx) => {
+          const src = 'data:' + (p.mimeType || 'image/jpeg') + ';base64,' + p.data;
+          return '<div class="photo-thumb-wrap">' +
+            '<img src="' + src + '" alt="Product Photo">' +
+            '<button type="button" class="photo-thumb-del" onclick="removeItemPhoto(this, ' + idx + ')">✕</button>' +
+          '</div>';
+        }).join('');
       }
       box.classList.remove('item-missing-highlight');
     } else {
@@ -993,29 +1012,33 @@
   async function handleItemPhotoPicked(inputEl) {
     if (!inputEl || !inputEl.files || inputEl.files.length === 0) return;
     const box = inputEl.closest('.product-box');
-    const file = inputEl.files[0];
+    const files = Array.from(inputEl.files);
     const badge = box.querySelector('.photo-status-badge');
     if (badge) {
       badge.className = 'photo-status-badge photo-badge-done';
       badge.innerText = '⏳ Compressing...';
     }
-    let res = await compressImage(file, 'Product Photo');
-    if ((!res || !res.data || res.data.length < 50) && file) {
-      res = await directReadBase64(file);
+    if (!Array.isArray(box._photoList)) box._photoList = [];
+    let addedCount = 0;
+    for (let i = 0; i < files.length; i++) {
+      let res = await compressImage(files[i], 'Product Photo ' + (i + 1));
+      if ((!res || !res.data || res.data.length < 50) && files[i]) {
+        res = await directReadBase64(files[i]);
+      }
+      if (res && res.data && res.data.length >= 50) {
+        box._photoList.push(res);
+        addedCount++;
+      } else {
+        alert('❌ Photo encode nahi ho payi. Kripya dobara camera ya gallery se photo chunein.');
+      }
+      await delay(40);
     }
     inputEl.value = '';
-    if (res && res.data && res.data.length >= 50) {
-      box._photoObj = res;
-      renderItemPhotoUI(box);
+    renderItemPhotoUI(box);
+    if (addedCount > 0) {
       syncProductPhotosToIDB();
       checkPhotosRequired();
       saveFormData();
-    } else {
-      if (badge) {
-        badge.className = 'photo-status-badge photo-badge-missing';
-        badge.innerText = '❌ Photo read failed - dobara lein';
-      }
-      alert('❌ Photo encode nahi ho payi. Kripya dobara camera ya gallery se photo chunein.');
     }
   }
 
@@ -1027,9 +1050,13 @@
     checkPhotosRequired();
   }
 
-  function removeItemPhoto(btn) {
+  function removeItemPhoto(btn, idx) {
     const box = btn.closest('.product-box');
     if (!box) return;
+    if (Array.isArray(box._photoList)) {
+      if (typeof idx === 'number') box._photoList.splice(idx, 1);
+      else box._photoList = [];
+    }
     box._photoObj = null;
     renderItemPhotoUI(box);
     syncProductPhotosToIDB();
@@ -1054,7 +1081,7 @@
     document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());
     const firstBox = document.querySelector('.product-box');
     if (firstBox) {
-      firstBox._photoObj = null;
+      firstBox._photoList = []; firstBox._photoObj = null;
       renderItemPhotoUI(firstBox);
     }
     ['invoicePhotos', 'boxPhotos', 'pavtiPhotos'].forEach(renderCommonPhotoGroup);
@@ -1094,7 +1121,8 @@
       let box = productBoxes[i];
       let modName = box.querySelector('[name="modelName"]') ? box.querySelector('[name="modelName"]').value.trim() : "";
       let itemLabel = 'Item ' + (i + 1) + (modName ? ' (' + modName + ')' : '');
-      if (!box._photoObj || !box._photoObj.data || box._photoObj.data.length < 50) {
+      const pList = Array.isArray(box._photoList) ? box._photoList : (box._photoObj && box._photoObj.data ? [box._photoObj] : []);
+      if (pList.length === 0 || !pList.every(p => p && p.data && p.data.length >= 50)) {
         missingPhotoItems.push(itemLabel);
         box.classList.add('item-missing-highlight');
       } else {
@@ -1120,8 +1148,8 @@
       let items = [];
       for (let i = 0; i < productBoxes.length; i++) {
         let box = productBoxes[i];
-        let pPhotoB64 = box._photoObj;
-        if (!pPhotoB64 || !pPhotoB64.data || pPhotoB64.data.length < 50) {
+        let pPhotoList = Array.isArray(box._photoList) ? box._photoList : (box._photoObj && box._photoObj.data ? [box._photoObj] : []);
+        if (pPhotoList.length === 0 || !pPhotoList[0].data || pPhotoList[0].data.length < 50) {
           throw new Error('Item ' + (i + 1) + ' photo encode nahi ho payi. Kripya photo dobara choose karein.');
         }
         items.push({
@@ -1131,7 +1159,8 @@
           actualQty: box.querySelector('[name="actualQty"]') ? box.querySelector('[name="actualQty"]').value : "0",
           shortageQty: box.querySelector('[name="shortageQty"]') ? box.querySelector('[name="shortageQty"]').value : "0",
           doaQty: box.querySelector('[name="doaQty"]') ? box.querySelector('[name="doaQty"]').value : "0",
-          productPhotoB64: pPhotoB64
+          productPhotoB64: pPhotoList[0],
+          productPhotosB64: pPhotoList
         });
       }
 
@@ -1169,7 +1198,7 @@
             ['invoicePhotos', 'boxPhotos', 'pavtiPhotos'].forEach(renderCommonPhotoGroup);
             const _staffVal = document.getElementById('mainStaffName').value; form.reset(); document.getElementById('mainStaffName').value = _staffVal;
             const firstB = document.querySelector('.product-box');
-            if (firstB) { firstB._photoObj = null; renderItemPhotoUI(firstB); } 
+            if (firstB) { firstB._photoList = []; firstB._photoObj = null; renderItemPhotoUI(firstB); } 
             document.querySelectorAll('.product-box:not(:first-child)').forEach(el => el.remove());
             document.querySelectorAll('.qty-short, .qty-extra').forEach(el => {
                 el.className = 'qty-ok';
@@ -1218,9 +1247,11 @@
           let itemsHtml = '';
           
           inv.items.forEach(item => {
-            let prodPicLink = (item.prodPhoto && item.prodPhoto !== '-') 
-              ? `<a href="${item.prodPhoto}" target="_blank" onclick="openPhotoModal(event, '${item.prodPhoto}', '${item.model} Photo')" style="text-decoration:none; background:#e3f2fd; color:#1565c0; padding:3px 6px; border-radius:4px; font-size:11px; border:1px solid #90caf9; margin-left: 8px; font-weight:bold; display:inline-block; vertical-align:middle;">🔍 Photo</a>` 
-              : '';
+            let prodPicLink = '';
+            if (item.prodPhoto && item.prodPhoto !== '-') {
+              let pUrls = String(item.prodPhoto).split(/\r?\n/).map(u => u.trim()).filter(Boolean);
+              prodPicLink = pUrls.map((u, pi) => `<a href="${u}" target="_blank" onclick="openPhotoModal(event, '${u}', '${item.model} Photo ${pi + 1}')" style="text-decoration:none; background:#e3f2fd; color:#1565c0; padding:3px 6px; border-radius:4px; font-size:11px; border:1px solid #90caf9; margin-left: 6px; font-weight:bold; display:inline-block; vertical-align:middle;">🔍 Photo${pUrls.length > 1 ? ' ' + (pi + 1) : ''}</a>`).join('');
+            }
 
             itemsHtml += `
               <div class="item-row">
@@ -1447,9 +1478,11 @@ async function loadFormData() {
 
     if (Array.isArray(prodP)) {
       const boxes = document.querySelectorAll('.product-box');
-      prodP.forEach((pObj, idx) => {
-        if (boxes[idx] && pObj && pObj.data) {
-          boxes[idx]._photoObj = pObj;
+      prodP.forEach((pEntry, idx) => {
+        if (!boxes[idx]) return;
+        const list = Array.isArray(pEntry) ? pEntry.filter(x => x && x.data) : (pEntry && pEntry.data ? [pEntry] : []);
+        if (list.length > 0) {
+          boxes[idx]._photoList = list;
           renderItemPhotoUI(boxes[idx]);
         }
       });

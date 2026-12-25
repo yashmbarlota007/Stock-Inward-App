@@ -150,7 +150,9 @@ function processFormFast(payloadStr) {
 
     for (var v = 0; v < data.items.length; v++) {
       var itm = data.items[v];
-      if (!itm.productPhotoB64 || !itm.productPhotoB64.data || itm.productPhotoB64.data.length < 50) {
+      var hasMultiProd = Array.isArray(itm.productPhotosB64) && itm.productPhotosB64.some(function(p) { return p && p.data && p.data.length >= 50; });
+      var hasSingleProd = itm.productPhotoB64 && itm.productPhotoB64.data && itm.productPhotoB64.data.length >= 50;
+      if (!hasMultiProd && !hasSingleProd) {
         throw new Error("REJECTED: Item " + (v + 1) + " (" + (itm.modelName || "Item") + ") ki photo missing hai! Har item ki photo upload karna compulsory hai.");
       }
     }
@@ -189,15 +191,10 @@ function processFormFast(payloadStr) {
       var item = data.items[i];
       
       var pPhotoUrl = "-";
-      if (item.productPhotoB64 && item.productPhotoB64.data && item.productPhotoB64.data.length > 50) {
-        try {
-          var pBlob = Utilities.newBlob(Utilities.base64Decode(item.productPhotoB64.data), item.productPhotoB64.mimeType || "image/jpeg", item.productPhotoB64.name || "prod.jpg");
-          var pf = folder.createFile(pBlob);
-          try { pf.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
-          pPhotoUrl = pf.getUrl();
-        } catch (pErr) {
-          Logger.log("Product photo upload error: " + pErr.message);
-        }
+      if (Array.isArray(item.productPhotosB64) && item.productPhotosB64.length > 0) {
+        pPhotoUrl = uploadFiles(item.productPhotosB64);
+      } else if (item.productPhotoB64 && item.productPhotoB64.data && item.productPhotoB64.data.length > 50) {
+        pPhotoUrl = uploadFiles([item.productPhotoB64]);
       }
 
       rowsToAppend.push([
